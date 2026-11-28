@@ -2,8 +2,8 @@ name: Send Chart to Discord
 
 on:
   schedule:
-    - cron: "*/5 * * * *"   # Har 5 minute mein run karega
-  workflow_dispatch:         # Actions tab se manually run karne ke liye
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
 
 jobs:
   send:
