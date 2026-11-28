@@ -1,0 +1,27 @@
+name: Send Chart to Discord
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"   # Har 5 minute mein run karega
+  workflow_dispatch:         # Actions tab se manually run karne ke liye
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code & images
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Run sender
+        env:
+          DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
+          CHANNEL_ID: ${{ secrets.CHANNEL_ID }}
+        run: python send_once.py
