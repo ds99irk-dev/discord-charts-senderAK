@@ -3,6 +3,7 @@ name: Send Chart to Discord
 on:
   schedule:
     - cron: "*/30 * * * *"
+  workflow_dispatch:
 
 jobs:
   send:
