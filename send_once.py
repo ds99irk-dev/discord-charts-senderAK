@@ -7,43 +7,59 @@ import requests
 TOKEN = os.environ.get("DISCORD_TOKEN", "").strip()
 CHANNEL_ID = os.environ.get("CHANNEL_ID", "").strip()
 IMAGES_DIR = Path("images")
-STATE_FILE = Path(".last_sent.txt")
 VALID_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+
+# 2.15 min (129s) se 2.5 min (150s) — 2-min slowmode se hamesha upar
+MIN_GAP_SEC = 129
+MAX_GAP_SEC = 150
+MAX_PER_RUN = 5  # 5 charts per run (~9-12 min total run time)
+
+
+def send_image(image_path: Path) -> None:
+    url = f"https://discord.com/api/v9/channels/{CHANNEL_ID}/messages"
+    headers = {"Authorization": TOKEN}
+
+    with image_path.open("rb") as f:
+        resp = requests.post(
+            url,
+            headers=headers,
+            files={"file": (image_path.name, f)},
+            timeout=30,
+        )
+
+    if resp.status_code in (200, 201):
+        print(f"[SUCCESS] Sent: {image_path.name}")
+    elif resp.status_code == 429:
+        retry_after = float(resp.json().get("retry_after", 20))
+        raise RuntimeError(f"[RATE LIMIT 429] {retry_after}s wait karna hoga.")
+    else:
+        raise RuntimeError(f"[HTTP {resp.status_code}] {resp.text}")
 
 
 def main():
     if not TOKEN or not CHANNEL_ID:
         raise RuntimeError("DISCORD_TOKEN ya CHANNEL_ID missing hai.")
 
+    if not IMAGES_DIR.exists():
+        raise RuntimeError("images/ folder nahi mila.")
+
     images = sorted(
         [p for p in IMAGES_DIR.iterdir() if p.is_file() and p.suffix.lower() in VALID_EXTS]
     )
     if not images:
-        raise RuntimeError("images/ folder mein koi image nahi mili.")
+        raise RuntimeError("images/ folder mein koi valid image nahi mili.")
 
-    last_sent = STATE_FILE.read_text(encoding="utf-8").strip() if STATE_FILE.exists() else ""
-    options = [p for p in images if p.name != last_sent] or images
-    chosen = random.choice(options)
+    count = min(MAX_PER_RUN, len(images))
+    selected_images = random.sample(images, k=count)
 
-    # 2.0 se 3.0 minute ke beech variable wait (jaise 2.2m, 2.5m, 2.3m)
-    wait_sec = round(random.uniform(120, 180), 1)
-    print(f"[WAIT] {round(wait_sec / 60, 2)} min ({wait_sec}s) baad {chosen.name} bheji jayegi...")
-    time.sleep(wait_sec)
+    for idx, img_path in enumerate(selected_images):
+        send_image(img_path)
 
-    url = f"https://discord.com/api/v9/channels/{CHANNEL_ID}/messages"
-    headers = {"Authorization": TOKEN}
-
-    with chosen.open("rb") as f:
-        resp = requests.post(url, headers=headers, files={"file": (chosen.name, f)}, timeout=30)
-
-    if resp.status_code in (200, 201):
-        STATE_FILE.write_text(chosen.name, encoding="utf-8")
-        print(f"[SUCCESS] Sent: {chosen.name}")
-    elif resp.status_code == 429:
-        retry_after = resp.json().get("retry_after", 15)
-        raise RuntimeError(f"[RATE LIMIT 429] {retry_after}s baad try karein.")
-    else:
-        raise RuntimeError(f"[HTTP {resp.status_code}] {resp.text}")
+        if idx < len(selected_images) - 1:
+            gap_sec = random.randint(MIN_GAP_SEC, MAX_GAP_SEC)
+            gap_min = round(gap_sec / 60, 2)
+            print(f"[WAIT] {gap_min} min ({gap_sec}s) baad agla chart...")
+            time.sleep(gap_sec)
 
 
 if __name__ == "__main__":
