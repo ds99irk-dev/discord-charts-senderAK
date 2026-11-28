@@ -9,31 +9,40 @@ CHANNEL_ID = os.environ.get("CHANNEL_ID", "").strip()
 IMAGES_DIR = Path("images")
 VALID_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
 
-# 2.15 min (129s) se 2.5 min (150s) — 2-min slowmode se hamesha upar
-MIN_GAP_SEC = 129
-MAX_GAP_SEC = 150
-MAX_PER_RUN = 5  # 5 charts per run (~9-12 min total run time)
+# 2-min slowmode se safe gap: ~2.33 min (140s) se ~2.83 min (170s)
+MIN_GAP_SEC = 140
+MAX_GAP_SEC = 170
+MAX_PER_RUN = 5
 
 
-def send_image(image_path: Path) -> None:
+def post_image_with_retry(image_path: Path, max_retries: int = 2) -> None:
     url = f"https://discord.com/api/v9/channels/{CHANNEL_ID}/messages"
     headers = {"Authorization": TOKEN}
 
-    with image_path.open("rb") as f:
-        resp = requests.post(
-            url,
-            headers=headers,
-            files={"file": (image_path.name, f)},
-            timeout=30,
-        )
+    for attempt in range(max_retries + 1):
+        with image_path.open("rb") as f:
+            resp = requests.post(
+                url,
+                headers=headers,
+                files={"file": (image_path.name, f)},
+                timeout=30,
+            )
 
-    if resp.status_code in (200, 201):
-        print(f"[SUCCESS] Sent: {image_path.name}")
-    elif resp.status_code == 429:
-        retry_after = float(resp.json().get("retry_after", 20))
-        raise RuntimeError(f"[RATE LIMIT 429] {retry_after}s wait karna hoga.")
-    else:
-        raise RuntimeError(f"[HTTP {resp.status_code}] {resp.text}")
+        if resp.status_code in (200, 201):
+            print(f"[SUCCESS] Sent: {image_path.name}")
+            return
+
+        if resp.status_code == 429 and attempt < max_retries:
+            try:
+                retry_after = float(resp.json().get("retry_after", 15))
+            except Exception:
+                retry_after = 15.0
+            sleep_for = max(5.0, retry_after + 3.0)
+            print(f"[429 WAIT] {sleep_for:.1f}s wait karke retry...")
+            time.sleep(sleep_for)
+            continue
+
+        raise RuntimeError(f"[HTTP {resp.status_code}] Failed ({image_path.name}): {resp.text}")
 
 
 def main():
@@ -50,15 +59,15 @@ def main():
         raise RuntimeError("images/ folder mein koi valid image nahi mili.")
 
     count = min(MAX_PER_RUN, len(images))
-    selected_images = random.sample(images, k=count)
+    selected = random.sample(images, k=count)
+    print(f"[INFO] Is run mein {count} images bheji jayengi.")
 
-    for idx, img_path in enumerate(selected_images):
-        send_image(img_path)
+    for idx, img_path in enumerate(selected):
+        post_image_with_retry(img_path)
 
-        if idx < len(selected_images) - 1:
+        if idx < len(selected) - 1:
             gap_sec = random.randint(MIN_GAP_SEC, MAX_GAP_SEC)
-            gap_min = round(gap_sec / 60, 2)
-            print(f"[WAIT] {gap_min} min ({gap_sec}s) baad agla chart...")
+            print(f"[WAIT] {round(gap_sec / 60, 2)} min ({gap_sec}s) baad agla chart...")
             time.sleep(gap_sec)
 
 
