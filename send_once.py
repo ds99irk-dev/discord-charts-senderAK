@@ -1,3 +1,4 @@
+import mimetypes
 import os
 import random
 import time
@@ -7,24 +8,35 @@ import requests
 TOKEN = os.environ.get("DISCORD_TOKEN", "").strip()
 CHANNEL_ID = os.environ.get("CHANNEL_ID", "").strip()
 IMAGES_DIR = Path("images")
-VALID_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
 
-# 2-min slowmode se safe gap: ~2.33 min (140s) se ~2.83 min (170s)
-MIN_GAP_SEC = 140
-MAX_GAP_SEC = 170
-MAX_PER_RUN = 5
+VALID_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".jfif"}
+
+# 2-minute slowmode ke liye safe variable gap (~2.17 min se 2.5 min)
+MIN_GAP_SEC = 130
+MAX_GAP_SEC = 150
+MAX_PER_RUN = 6
+
+
+def guess_mime(path: Path) -> str:
+    ext = path.suffix.lower()
+    if ext == ".jfif":
+        return "image/jpeg"
+    mime, _ = mimetypes.guess_type(path.name)
+    return mime or "application/octet-stream"
 
 
 def post_image_with_retry(image_path: Path, max_retries: int = 2) -> None:
     url = f"https://discord.com/api/v9/channels/{CHANNEL_ID}/messages"
     headers = {"Authorization": TOKEN}
+    safe_name = image_path.name.replace(" ", "_")
+    mime_type = guess_mime(image_path)
 
     for attempt in range(max_retries + 1):
         with image_path.open("rb") as f:
             resp = requests.post(
                 url,
                 headers=headers,
-                files={"file": (image_path.name, f)},
+                files={"file": (safe_name, f, mime_type)},
                 timeout=30,
             )
 
@@ -37,9 +49,9 @@ def post_image_with_retry(image_path: Path, max_retries: int = 2) -> None:
                 retry_after = float(resp.json().get("retry_after", 15))
             except Exception:
                 retry_after = 15.0
-            sleep_for = max(5.0, retry_after + 3.0)
-            print(f"[429 WAIT] {sleep_for:.1f}s wait karke retry...")
-            time.sleep(sleep_for)
+            wait_time = max(5.0, retry_after + 3.0)
+            print(f"[429 WAIT] {wait_time:.1f}s wait karke retry...")
+            time.sleep(wait_time)
             continue
 
         raise RuntimeError(f"[HTTP {resp.status_code}] Failed ({image_path.name}): {resp.text}")
@@ -55,12 +67,12 @@ def main():
     images = sorted(
         [p for p in IMAGES_DIR.iterdir() if p.is_file() and p.suffix.lower() in VALID_EXTS]
     )
+    print(f"[INFO] Total valid images found: {len(images)}")
     if not images:
         raise RuntimeError("images/ folder mein koi valid image nahi mili.")
 
     count = min(MAX_PER_RUN, len(images))
     selected = random.sample(images, k=count)
-    print(f"[INFO] Is run mein {count} images bheji jayengi.")
 
     for idx, img_path in enumerate(selected):
         post_image_with_retry(img_path)
