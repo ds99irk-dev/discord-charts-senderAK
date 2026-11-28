@@ -11,7 +11,7 @@ IMAGES_DIR = Path("images")
 
 VALID_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".jfif"}
 
-# 2-min slowmode se safe & natural gap (~2.42 min se ~3.25 min)
+# 120s slowmode ke liye safe gap (~2.42 min se ~3.25 min)
 MIN_GAP_SEC = 145
 MAX_GAP_SEC = 195
 MAX_PER_RUN = 3
@@ -25,7 +25,7 @@ def guess_mime(path: Path) -> str:
     return mime or "application/octet-stream"
 
 
-def post_image_safely(image_path: Path, max_retries: int = 2) -> None:
+def post_image_safely(image_path: Path, max_retries: int = 5) -> None:
     url = f"https://discord.com/api/v9/channels/{CHANNEL_ID}/messages"
     headers = {"Authorization": TOKEN}
     safe_name = image_path.name.replace(" ", "_")
@@ -41,7 +41,7 @@ def post_image_safely(image_path: Path, max_retries: int = 2) -> None:
             )
 
         if resp.status_code in (200, 201):
-            print(f"[SUCCESS] Sent: {image_path.name}")
+            print(f"[SUCCESS] Sent: {image_path.name}", flush=True)
             return
 
         if resp.status_code == 429 and attempt < max_retries:
@@ -49,8 +49,11 @@ def post_image_safely(image_path: Path, max_retries: int = 2) -> None:
                 retry_after = float(resp.json().get("retry_after", 125))
             except Exception:
                 retry_after = 125.0
-            wait_sec = max(5.0, retry_after + 6.0)
-            print(f"[429/SLOWMODE] {wait_sec:.1f}s wait karke retry...")
+            wait_sec = max(10.0, retry_after + 10.0)
+            print(
+                f"[429/SLOWMODE #{attempt + 1}] {wait_sec:.1f}s wait karke retry ({image_path.name})...",
+                flush=True,
+            )
             time.sleep(wait_sec)
             continue
 
@@ -67,12 +70,12 @@ def main():
     images = sorted(
         [p for p in IMAGES_DIR.iterdir() if p.is_file() and p.suffix.lower() in VALID_EXTS]
     )
-    print(f"[INFO] Total valid images found: {len(images)}")
+    print(f"[INFO] Total valid images found: {len(images)}", flush=True)
     if not images:
         raise RuntimeError("images/ folder mein koi valid image nahi mili.")
 
     start_wait = random.randint(15, 40)
-    print(f"[START WAIT] {start_wait}s baad pehla chart...")
+    print(f"[START WAIT] {start_wait}s baad pehla chart...", flush=True)
     time.sleep(start_wait)
 
     count = min(MAX_PER_RUN, len(images))
@@ -83,7 +86,10 @@ def main():
 
         if idx < len(selected) - 1:
             gap_sec = random.randint(MIN_GAP_SEC, MAX_GAP_SEC)
-            print(f"[WAIT] {round(gap_sec / 60, 2)} min ({gap_sec}s) baad agla chart...")
+            print(
+                f"[WAIT] {round(gap_sec / 60, 2)} min ({gap_sec}s) baad agla chart...",
+                flush=True,
+            )
             time.sleep(gap_sec)
 
 
