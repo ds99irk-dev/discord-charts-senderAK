@@ -11,10 +11,10 @@ IMAGES_DIR = Path("images")
 
 VALID_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".jfif"}
 
-# 120s (2-min) slowmode se safe gap: ~2.13 min (128s) se 2.5 min (150s)
-MIN_GAP_SEC = 128
-MAX_GAP_SEC = 150
-MAX_PER_RUN = 5
+# 2-min slowmode se safe & natural gap (~2.42 min se ~3.25 min)
+MIN_GAP_SEC = 145
+MAX_GAP_SEC = 195
+MAX_PER_RUN = 3
 
 
 def guess_mime(path: Path) -> str:
@@ -25,7 +25,7 @@ def guess_mime(path: Path) -> str:
     return mime or "application/octet-stream"
 
 
-def post_image_safely(image_path: Path, max_retries: int = 3) -> None:
+def post_image_safely(image_path: Path, max_retries: int = 2) -> None:
     url = f"https://discord.com/api/v9/channels/{CHANNEL_ID}/messages"
     headers = {"Authorization": TOKEN}
     safe_name = image_path.name.replace(" ", "_")
@@ -49,8 +49,8 @@ def post_image_safely(image_path: Path, max_retries: int = 3) -> None:
                 retry_after = float(resp.json().get("retry_after", 125))
             except Exception:
                 retry_after = 125.0
-            wait_sec = max(5.0, retry_after + 5.0)
-            print(f"[SLOWMODE/429] {wait_sec:.1f}s wait karke dobara bhejenge ({image_path.name})...")
+            wait_sec = max(5.0, retry_after + 6.0)
+            print(f"[429/SLOWMODE] {wait_sec:.1f}s wait karke retry...")
             time.sleep(wait_sec)
             continue
 
@@ -70,6 +70,11 @@ def main():
     print(f"[INFO] Total valid images found: {len(images)}")
     if not images:
         raise RuntimeError("images/ folder mein koi valid image nahi mili.")
+
+    # Shuru mein thoda random human-like wait
+    start_wait = random.randint(15, 40)
+    print(f"[START WAIT] {start_wait}s baad pehla chart...")
+    time.sleep(start_wait)
 
     count = min(MAX_PER_RUN, len(images))
     selected = random.sample(images, k=count)
