@@ -11,10 +11,10 @@ IMAGES_DIR = Path("images")
 
 VALID_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".jfif"}
 
-# 2-minute slowmode ke liye safe variable gap (~2.17 min se 2.5 min)
-MIN_GAP_SEC = 130
+# 120s (2-min) slowmode se safe gap: ~2.13 min (128s) se 2.5 min (150s)
+MIN_GAP_SEC = 128
 MAX_GAP_SEC = 150
-MAX_PER_RUN = 6
+MAX_PER_RUN = 5
 
 
 def guess_mime(path: Path) -> str:
@@ -25,7 +25,7 @@ def guess_mime(path: Path) -> str:
     return mime or "application/octet-stream"
 
 
-def post_image_with_retry(image_path: Path, max_retries: int = 2) -> None:
+def post_image_safely(image_path: Path, max_retries: int = 3) -> None:
     url = f"https://discord.com/api/v9/channels/{CHANNEL_ID}/messages"
     headers = {"Authorization": TOKEN}
     safe_name = image_path.name.replace(" ", "_")
@@ -46,12 +46,12 @@ def post_image_with_retry(image_path: Path, max_retries: int = 2) -> None:
 
         if resp.status_code == 429 and attempt < max_retries:
             try:
-                retry_after = float(resp.json().get("retry_after", 15))
+                retry_after = float(resp.json().get("retry_after", 125))
             except Exception:
-                retry_after = 15.0
-            wait_time = max(5.0, retry_after + 3.0)
-            print(f"[429 WAIT] {wait_time:.1f}s wait karke retry...")
-            time.sleep(wait_time)
+                retry_after = 125.0
+            wait_sec = max(5.0, retry_after + 5.0)
+            print(f"[SLOWMODE/429] {wait_sec:.1f}s wait karke dobara bhejenge ({image_path.name})...")
+            time.sleep(wait_sec)
             continue
 
         raise RuntimeError(f"[HTTP {resp.status_code}] Failed ({image_path.name}): {resp.text}")
@@ -75,7 +75,7 @@ def main():
     selected = random.sample(images, k=count)
 
     for idx, img_path in enumerate(selected):
-        post_image_with_retry(img_path)
+        post_image_safely(img_path)
 
         if idx < len(selected) - 1:
             gap_sec = random.randint(MIN_GAP_SEC, MAX_GAP_SEC)
